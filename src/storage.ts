@@ -11,6 +11,8 @@ export interface Settings {
   modelVariant: 'auto' | 'lite' | 'full';
   /** Уровень и число пройденных тренировок по каждой программе. */
   programs?: Record<string, ProgramState>;
+  /** Подсказку «Первый раз?» на главной скрыли крестиком или ссылкой. */
+  introDismissed?: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = { key: 'main', voiceEnabled: true, modelVariant: 'auto' };
@@ -102,6 +104,16 @@ export async function listSets(): Promise<SetRecord[]> {
   }
 }
 
+/** Есть ли в истории хоть один подход. Нужна главной: подсказку «Первый раз?» видят только новые люди. */
+export async function hasSets(): Promise<boolean> {
+  try {
+    const d = await db();
+    return (await d.count('sets')) > 0;
+  } catch {
+    return false;
+  }
+}
+
 /** Все повторения (для статистики подсказок на экране истории). */
 export async function listReps(): Promise<RepRecord[]> {
   try {
@@ -163,9 +175,12 @@ export async function saveSettings(s: Settings): Promise<void> {
     const tx = d.transaction('settings', 'readwrite');
     const cur = await tx.store.get('main');
     const programs = mergePrograms(cur?.programs, s.programs);
-    await tx.store.put({ ...s, programs });
+    // скрытую подсказку не возвращает вкладка, открытая до того, как её скрыли
+    const introDismissed = s.introDismissed || cur?.introDismissed || undefined;
+    await tx.store.put({ ...s, programs, introDismissed });
     await tx.done;
     s.programs = programs;
+    s.introDismissed = introDismissed;
   } catch {
     /* настройки не критичны */
   }

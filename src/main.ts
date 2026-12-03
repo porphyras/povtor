@@ -2,7 +2,7 @@ import './styles.css';
 import { createApp, type App } from './app';
 import { isExercise } from './catalog';
 import { loadConfig } from './config';
-import { loadSettings, saveSettings } from './storage';
+import { hasSets, loadSettings, saveSettings } from './storage';
 import { h } from './ui/dom';
 import { renderHistory } from './ui/history';
 import { renderHome } from './ui/home';
@@ -62,8 +62,9 @@ function route(app: App) {
 async function boot() {
   try {
     const config = loadConfig();
-    const settings = await loadSettings();
+    const [settings, history] = await Promise.all([loadSettings(), hasSets()]);
     const app = createApp(config, settings, (s) => void saveSettings(s));
+    app.hasHistory = history;
     // Браузеры разрешают речь только после жеста пользователя. Если страницу открыли сразу на экране подхода
     // (ссылка, перезагрузка), разблокируем голос первым же касанием или нажатием клавиши.
     const unlock = () => app.voice.unlock();

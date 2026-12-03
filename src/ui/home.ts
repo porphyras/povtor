@@ -61,6 +61,31 @@ export function renderHome(root: HTMLElement, app: App): () => void {
     );
   };
 
+  // подсказка для первого раза: пока в истории пусто и её не скрыли
+  const hideIntro = () => {
+    app.settings.introDismissed = true;
+    app.persistSettings();
+  };
+  const intro: HTMLElement | null =
+    app.hasHistory || app.settings.introDismissed
+      ? null
+      : h(
+          'section',
+          { class: 'intro', id: 'intro', 'aria-label': 'Подсказка для первого раза' },
+          h('p', null, h('b', null, 'Первый раз?'), ' Поставь телефон в 2–3 метрах и встань боком — «Повтор» посчитает повторения и скажет «ниже», если не доседаешь.'),
+          h('button', {
+            class: 'intro-close',
+            id: 'intro-close',
+            type: 'button',
+            'aria-label': 'Скрыть подсказку',
+            onclick: () => {
+              hideIntro();
+              intro?.remove();
+            },
+          }, '×'),
+          h('a', { class: 'intro-go', id: 'intro-go', href: '#/program/start', onclick: hideIntro }, 'Начать с тренировки «Начало» →'),
+        );
+
   const view = h(
     'main',
     { class: 'screen home' },
@@ -73,6 +98,7 @@ export function renderHome(root: HTMLElement, app: App): () => void {
       h('div', { class: 'home-title' }, h('h1', null, 'Повтор'), h('a', { href: '#/history', class: 'link head-link', id: 'history-link' }, 'История')),
       h('p', { class: 'lead' }, 'Что делаем сегодня?'),
     ),
+    intro,
     h(
       'section',
       { class: 'group programs' },

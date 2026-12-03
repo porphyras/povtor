@@ -63,6 +63,19 @@ h2 { font-size: 18px; margin: 0 0 8px; }
 .home-title { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .head-link { font-size: 17px; font-weight: 600; text-decoration: none; padding: 6px 2px; }
 .group { margin-bottom: 18px; }
+/* подсказка «Первый раз?» — только пока история пуста */
+.intro {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; align-items: start;
+  margin: -4px 0 20px; padding: 12px 8px 12px 14px; border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent) 10%, var(--card)); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.intro p { margin: 0; font-size: 15px; line-height: 1.4; }
+.intro-close {
+  width: 36px; height: 36px; margin: -8px 0 -6px; border: none; border-radius: 50%; background: none;
+  color: var(--muted); font-size: 24px; line-height: 1; cursor: pointer;
+}
+.intro-close:hover { color: var(--text); }
+.intro-go { grid-column: 1 / -1; justify-self: start; font-size: 15px; font-weight: 650; text-decoration: none; padding: 2px 0; }
 .group h2 { font-size: 15px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 2px 8px; }
 .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .choice {

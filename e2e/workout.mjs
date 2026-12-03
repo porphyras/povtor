@@ -1,5 +1,6 @@
 // Тренировка целиком через тестовую камеру Chrome (ролик с отжиманиями): цель → сам заканчивает подход → отдых →
-// следующий подход сам → «Закончить тренировку» → итог → уровень на главной → прогресс в истории. Ещё: пропуск подхода крестиком.
+// следующий подход сам → «Закончить тренировку» → итог → уровень на главной → прогресс в истории. Ещё: пропуск подхода крестиком
+// и подсказка «Первый раз?» на главной.
 // Запуск: node e2e/workout.mjs
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';
@@ -18,6 +19,36 @@ const errors = [];
 const Q = '?delegate=CPU&target=2&rest=3&countdown=1&ready=300';
 
 try {
+  // подсказка «Первый раз?»: крестик скрывает её насовсем, ссылка ведёт в «Начало» и тоже скрывает
+  {
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const p = await c.newPage();
+    p.on('pageerror', (e) => errors.push(e.message));
+    await p.goto(BASE + '#/');
+    await p.waitForSelector('#program-start');
+    check('новому человеку видна подсказка «Первый раз?»', !!(await p.$('#intro')) && /Первый раз/.test((await p.textContent('#intro')) ?? ''));
+    const box = await p.$eval('#intro-close', (e) => { const r = e.getBoundingClientRect(); return [r.width, r.height]; });
+    check('крестик подсказки удобного размера', box[0] >= 32 && box[1] >= 32, box.join('×'));
+    await p.click('#intro-close');
+    check('крестик убирает подсказку', !(await p.$('#intro')));
+    await p.waitForTimeout(300);
+    await p.reload();
+    await p.waitForSelector('#program-start');
+    check('после перезагрузки подсказка не возвращается', !(await p.$('#intro')));
+    await c.close();
+    const c2 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const p2 = await c2.newPage();
+    p2.on('pageerror', (e) => errors.push(e.message));
+    await p2.goto(BASE + '#/');
+    await p2.click('#intro-go');
+    await p2.waitForSelector('#start-workout');
+    const title = await p2.textContent('h1');
+    await p2.goBack();
+    await p2.waitForSelector('#program-start');
+    check('ссылка ведёт в «Начало», назад — без подсказки', /Начало/.test(title ?? '') && !(await p2.$('#intro')), title ?? '');
+    await c2.close();
+  }
+
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['camera'] });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
@@ -59,6 +90,7 @@ try {
   await page.waitForSelector('#program-pushups');
   const card = await page.textContent('#program-pushups');
   check('на главной: уровень 1, пройдено 1', /уровень 1 · пройдено 1/.test(card ?? ''), (card ?? '').replace(/\s+/g, ' ').trim());
+  check('после первых подходов подсказки «Первый раз?» нет', !(await page.$('#intro')));
 
   // история: подходы записаны, блок прогресса есть
   await page.goto(BASE + Q + '#/history');

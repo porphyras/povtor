@@ -2,7 +2,7 @@ import type { App } from '../app';
 import { exerciseName } from '../catalog';
 import { bestSets, dailyStats, isHoldSet, setResult, topErrors, weeklyClean } from '../history';
 import { formatDuration } from '../catalog';
-import { clearHistory, exportCsv, listReps, listSets } from '../storage';
+import { clearHistory, exportCsv, hasSets, listReps, listSets } from '../storage';
 import { appError } from '../errors';
 import type { AppConfig } from '../config';
 import type { RepRecord, SetRecord } from '../types';
@@ -176,6 +176,7 @@ export function renderHistory(root: HTMLElement, app: App): () => void {
             onclick: async () => {
               if (!confirm('Удалить всю историю? Это действие нельзя отменить.')) return;
               await clearHistory().catch(() => undefined);
+              app.hasHistory = await hasSets();
               void load();
             },
           },

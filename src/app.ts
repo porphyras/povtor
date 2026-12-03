@@ -40,6 +40,8 @@ export interface App {
   workout: WorkoutRun | null;
   /** Запомнить ход тренировки в этой вкладке: перезагрузка страницы её не теряет. */
   saveWorkout(): void;
+  /** В истории уже есть подходы: подсказка «Первый раз?» на главной не нужна. */
+  hasHistory: boolean;
 }
 
 const RUN_KEY = 'povtor.workout';
@@ -70,6 +72,7 @@ export function createApp(config: AppConfig, settings: Settings, persist: (s: Se
     last: null,
     hook,
     workout: restoreRun(readRun()),
+    hasHistory: false,
     saveWorkout() {
       try {
         if (app.workout) sessionStorage.setItem(RUN_KEY, JSON.stringify(app.workout));

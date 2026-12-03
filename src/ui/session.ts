@@ -663,6 +663,7 @@ export function renderSession(root: HTMLElement, app: App, exercise: Exercise): 
       const reps: RepRecord[] = summary.reps.map((r) => ({ ...r, setId: record.id }));
       try {
         await saveSet(record, reps, config);
+        app.hasHistory = true;
       } catch (e) {
         saveError = appError(e, 'STORAGE_UNAVAILABLE').message;
       }
