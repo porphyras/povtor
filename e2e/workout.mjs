@@ -78,6 +78,37 @@ try {
   await page.click('#rest-end');
   await page.waitForSelector('#wd-met');
   check('итог после пропуска: 0 из 6', (await page.textContent('#wd-met')) === '0/6');
+
+  // системная «назад» во время тренировки: тренировка не «залипает» в одиночных подходах
+  await page.goto(BASE + Q + '#/program/pushups');
+  await page.click('#start-workout');
+  await page.waitForFunction(() => ['prepare', 'countdown', 'counting'].includes(document.querySelector('.session')?.dataset.phase ?? ''), null, { timeout: 150000 });
+  await page.evaluate(() => history.back());
+  await page.waitForFunction(() => location.hash === '#/program/pushups', null, { timeout: 10000 });
+  await page.goto(BASE + Q + '#/session/pushup');
+  await page.waitForFunction(() => ['prepare', 'countdown', 'counting'].includes(document.querySelector('.session')?.dataset.phase ?? ''), null, { timeout: 150000 });
+  const hiddenTarget = await page.evaluate(() => document.querySelector('#target')?.classList.contains('hidden'));
+  check('после «назад» одиночный подход идёт без цели тренировки', hiddenTarget === true);
+
+  // перезагрузка на отдыхе: тренировка продолжается
+  await page.goto(BASE + Q + '#/program/pushups');
+  await page.click('#start-workout');
+  await page.waitForFunction(() => location.hash === '#/rest', null, { timeout: 150000 });
+  await page.reload();
+  await page.waitForSelector('#rest-time', { timeout: 15000 }).catch(() => undefined);
+  const restText = (await page.textContent('main').catch(() => '')) ?? '';
+  check('перезагрузка на отдыхе не теряет тренировку', /Отдых/.test(restText) && /осталось подходов: 3/.test(restText), restText.replace(/\s+/g, ' ').slice(0, 80));
+
+  // «Закончить тренировку» → «Ещё раз» → «назад»: не показываем итог ещё не начатой тренировки
+  await page.click('#rest-end');
+  await page.waitForSelector('#wd-again');
+  await page.click('#wd-again');
+  await page.waitForFunction(() => location.hash === '#/session/pushup', null, { timeout: 10000 });
+  await page.evaluate(() => history.back());
+  await page.waitForTimeout(1500);
+  const afterBack = await page.evaluate(() => location.hash);
+  const emptyDone = (await page.$('#wd-met')) ? await page.textContent('#wd-met') : null;
+  check('«Ещё раз» и «назад» не дают пустого итога', emptyDone !== '0/4', `адрес ${afterBack}, итог ${emptyDone ?? 'нет'}`);
   await ctx.close();
 } catch (e) {
   check('сценарий не упал', false, e.message);

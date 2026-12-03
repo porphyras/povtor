@@ -98,6 +98,8 @@ export interface SetRecord {
   side: Side;
   source: 'camera' | 'file';
   configVersion: string;
+  /** Удержание: сколько раз появлялась каждая подсказка (в упражнениях на повторения они хранятся по повторениям). */
+  holdErrors?: Partial<Record<ErrorCode, number>>;
 }
 
 export interface RepRecord extends Rep {

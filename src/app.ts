@@ -3,7 +3,7 @@ import { initPose, pickVariant, type ModelVariant, type PoseEngine } from './pos
 import type { Settings } from './storage';
 import type { AnalyzerEvent, PoseFrame, SetRecord, SetSummary } from './types';
 import { readDevParams, type DevParams } from './devparams';
-import type { WorkoutRun } from './programs';
+import { restoreRun, type WorkoutRun } from './programs';
 import { createVoice, type Voice } from './voice';
 
 export type { DevParams };
@@ -38,6 +38,17 @@ export interface App {
   persistSettings(): void;
   /** Тренировка, которая идёт сейчас: подходы по очереди с отдыхом. null — обычный одиночный подход. */
   workout: WorkoutRun | null;
+  /** Запомнить ход тренировки в этой вкладке: перезагрузка страницы её не теряет. */
+  saveWorkout(): void;
+}
+
+const RUN_KEY = 'povtor.workout';
+function readRun(): string | null {
+  try {
+    return sessionStorage.getItem(RUN_KEY);
+  } catch {
+    return null;
+  }
 }
 
 export function createApp(config: AppConfig, settings: Settings, persist: (s: Settings) => void): App {
@@ -58,7 +69,15 @@ export function createApp(config: AppConfig, settings: Settings, persist: (s: Se
     dev,
     last: null,
     hook,
-    workout: null,
+    workout: restoreRun(readRun()),
+    saveWorkout() {
+      try {
+        if (app.workout) sessionStorage.setItem(RUN_KEY, JSON.stringify(app.workout));
+        else sessionStorage.removeItem(RUN_KEY);
+      } catch {
+        /* приватный режим без хранилища — тренировка живёт только в памяти */
+      }
+    },
     navigate(path, replace = false) {
       if (location.hash === '#' + path) return;
       if (replace) location.replace('#' + path);

@@ -7,6 +7,7 @@ import { h } from './ui/dom';
 import { renderHistory } from './ui/history';
 import { renderHome } from './ui/home';
 import { renderSession } from './ui/session';
+import { currentStep } from './programs';
 import { renderSummary } from './ui/summary';
 import { renderProgram, renderRest, renderWorkoutDone } from './ui/workout';
 
@@ -21,6 +22,24 @@ function route(app: App) {
   }
   cleanup = null;
   const path = location.hash.replace(/^#/, '') || '/';
+  // Тренировка живёт на трёх экранах: подход текущего шага, отдых и итог. Если с них ушли куда-то ещё
+  // (системная «назад», адрес вручную), тренировка заканчивается: с подходами — итогом, без них — просто сбрасывается.
+  // Иначе следующий одиночный подход того же упражнения пошёл бы как подход тренировки.
+  const run = app.workout;
+  if (run) {
+    const step = currentStep(run);
+    const inWorkout = path === '/rest' || path === '/workout-done' || (!!step && path === '/session/' + step.exercise);
+    if (!inWorkout) {
+      if (run.results.length > 0 && !run.saved) {
+        run.ended = true;
+        app.saveWorkout();
+        location.replace('#/workout-done');
+        return;
+      }
+      app.workout = null;
+    }
+  }
+  app.saveWorkout();
   const m = path.match(/^\/session\/([a-z]+)$/);
   try {
     const pm = path.match(/^\/program\/([a-z]+)$/);

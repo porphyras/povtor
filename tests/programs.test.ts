@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { isExercise } from '../src/catalog';
 import { bestSets, topErrors, weeklyClean } from '../src/history';
 import {
-  currentStep, estimateMinutes, isFinished, nextState, planFor, programById, PROGRAMS, recordResult, startRun, targetText, verdict,
+  currentStep, estimateMinutes, isFinished, nextState, planFor, programById, PROGRAMS, recordResult, restoreRun, startRun, targetText, verdict,
 } from '../src/programs';
 import type { RepRecord, SetRecord } from '../src/types';
 
@@ -132,5 +132,54 @@ describe('прогресс', () => {
       { code: 'SQUAT_LEAN', count: 1 },
       { code: 'PUSHUP_HIP_SAG', count: 1 },
     ]);
+  });
+});
+
+describe('исправления после проверки', () => {
+  const now = new Date('2026-12-03T18:00:00');
+
+  it('подход без единого повторения не делает тренировку пройденной', () => {
+    const run = startRun(start, undefined, now);
+    recordResult(run, { done: 0, clean: 0 });
+    run.ended = true;
+    const v = verdict(run);
+    expect(v.done).toBe(0);
+    expect(nextState(undefined, v, now)).toEqual({ level: 1, done: 0, lastAt: undefined });
+  });
+
+  it('ход тренировки переживает перезагрузку, испорченные и уже засчитанные — нет', () => {
+    const run = startRun(start, { level: 2, done: 1 }, now);
+    recordResult(run, { done: 11, clean: 9 });
+    const back = restoreRun(JSON.stringify(run));
+    expect(back).not.toBeNull();
+    expect(back?.index).toBe(1);
+    expect(currentStep(back!)?.target).toBe(11);
+    expect(restoreRun(null)).toBeNull();
+    expect(restoreRun('{не json')).toBeNull();
+    expect(restoreRun(JSON.stringify({ ...run, programId: 'nope' }))).toBeNull();
+    expect(restoreRun(JSON.stringify({ ...run, index: 5 }))).toBeNull(); // результатов меньше, чем шагов пройдено
+    expect(restoreRun(JSON.stringify({ ...run, saved: true }))).toBeNull(); // итог уже показан, уровень записан
+  });
+
+  it('подсказки удержаний попадают в частые подсказки', () => {
+    const plank: SetRecord = {
+      id: 'p', exercise: 'plank', startedAt: '2026-12-02T10:00:00', endedAt: '2026-12-02T10:01:00', totalReps: 0, cleanReps: 0,
+      holdMs: 40000, cleanHoldMs: 30000, side: 'left', source: 'camera', configVersion: '2.3', holdErrors: { PLANK_SAG: 2 },
+    };
+    expect(topErrors([], new Set(['p']), 3, [plank])).toEqual([{ code: 'PLANK_SAG', count: 2 }]);
+    expect(topErrors([], new Set(), 3, [plank])).toEqual([]);
+  });
+
+  it('недели верны и при переходе на летнее время', () => {
+    const prevTz = process.env.TZ;
+    process.env.TZ = 'Europe/Berlin'; // 29.03.2026 часы переводят вперёд
+    try {
+      const s: SetRecord = { id: 'x', exercise: 'squat', startedAt: new Date(2026, 2, 30, 10).toISOString(), endedAt: new Date(2026, 2, 30, 10).toISOString(), totalReps: 5, cleanReps: 5, side: 'left', source: 'camera', configVersion: '2.3' };
+      const w = weeklyClean([s], 8, new Date(2026, 4, 15, 12));
+      const hit = w.find((x) => x.total > 0);
+      expect(hit?.start).toBe('2026-03-30');
+    } finally {
+      process.env.TZ = prevTz;
+    }
   });
 });

@@ -35,7 +35,7 @@ function progressBox(sets: SetRecord[], reps: RepRecord[], config: AppConfig): H
   const any = weeks.some((w) => w.total > 0);
   const since = Date.now() - 30 * 24 * 3600 * 1000;
   const recent = new Set(sets.filter((s) => Date.parse(s.startedAt) >= since).map((s) => s.id));
-  const errs = topErrors(reps, recent, 3);
+  const errs = topErrors(reps, recent, 3, sets);
   const best = bestSets(sets);
   const screenText = (code: string) => config.errors.find((e) => e.code === code)?.screen ?? code;
   return h(
@@ -49,7 +49,7 @@ function progressBox(sets: SetRecord[], reps: RepRecord[], config: AppConfig): H
           svg(`<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="Доля чистых повторений по неделям"><line x1="0" x2="${W}" y1="${H - 22}" y2="${H - 22}" stroke="var(--line)"/>${bars}</svg>`),
           h('figcaption', { class: 'muted' }, 'Доля повторений без ошибок по неделям (подписи — понедельник недели)'),
         )
-      : h('p', { class: 'muted' }, 'Доля чистых повторений появится после первого подхода на повторения.'),
+      : h('p', { class: 'muted' }, 'За последние 8 недель подходов на повторения не было.'),
     best.length
       ? h(
           'div',
@@ -62,7 +62,9 @@ function progressBox(sets: SetRecord[], reps: RepRecord[], config: AppConfig): H
       'div',
       { class: 'records' },
       h('h3', null, 'Частые подсказки за 30 дней'),
-      errs.length ? h('ul', null, ...errs.map((e) => h('li', null, h('span', null, screenText(e.code)), h('b', null, String(e.count))))) : h('p', { class: 'muted' }, 'Подсказок не было — техника в порядке.'),
+      errs.length
+        ? h('ul', null, ...errs.map((e) => h('li', null, h('span', null, screenText(e.code)), h('b', null, String(e.count)))))
+        : h('p', { class: 'muted' }, recent.size ? 'Подсказок не было — техника в порядке.' : 'За 30 дней подходов не было.'),
     ),
   );
 }

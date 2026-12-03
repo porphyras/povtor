@@ -183,7 +183,8 @@ export interface Verdict {
 export function verdict(run: WorkoutRun): Verdict {
   const total = run.plan.length;
   const met = run.results.filter((r) => !r.skipped && r.done >= r.target).length;
-  const done = run.results.filter((r) => !r.skipped).length;
+  // подход считается сделанным, если в нём есть хоть одно повторение или секунда в позе
+  const done = run.results.filter((r) => !r.skipped && r.done > 0).length;
   const reps = run.results.filter((r) => !r.skipped && !isHoldExercise(r.exercise));
   const sum = reps.reduce((s, r) => s + r.done, 0);
   const clean = reps.reduce((s, r) => s + r.clean, 0);
@@ -203,4 +204,29 @@ export function targetText(ex: Exercise, target: number): string {
   const m100 = target % 100;
   const word = m10 === 1 && m100 !== 11 ? 'повторение' : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? 'повторения' : 'повторений';
   return `${target} ${word}`;
+}
+
+/** Восстанавливает ход тренировки из сохранённой строки (после перезагрузки страницы). Испорченное — null. */
+export function restoreRun(json: string | null): WorkoutRun | null {
+  if (!json) return null;
+  try {
+    const r = JSON.parse(json) as WorkoutRun;
+    const ok =
+      !!r &&
+      typeof r.programId === 'string' &&
+      !!programById(r.programId) &&
+      Array.isArray(r.plan) &&
+      r.plan.length > 0 &&
+      r.plan.every((s) => s && s.exercise in CATALOG && Number.isFinite(s.target) && s.target > 0) &&
+      Number.isInteger(r.index) &&
+      r.index >= 0 &&
+      r.index <= r.plan.length &&
+      Array.isArray(r.results) &&
+      r.results.length === r.index &&
+      Number.isFinite(r.restSec) &&
+      typeof r.startedAt === 'string';
+    return ok && !r.saved ? { ...r, ended: !!r.ended, saved: false } : null;
+  } catch {
+    return null;
+  }
 }

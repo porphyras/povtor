@@ -145,10 +145,27 @@ export async function loadSettings(): Promise<Settings> {
   }
 }
 
+/** Уровни программ из двух источников: побеждает запись, где пройдено больше тренировок. */
+function mergePrograms(saved: Settings['programs'], mine: Settings['programs']): Settings['programs'] {
+  const out = { ...(saved ?? {}) };
+  for (const [id, st] of Object.entries(mine ?? {})) {
+    const o = out[id];
+    if (!o || st.done > o.done || (st.done === o.done && st.level >= o.level)) out[id] = st;
+  }
+  return out;
+}
+
+/** Сохраняет настройки. Уровни программ сливаются с уже записанными: другая вкладка, открытая до тренировки,
+ *  не должна стереть уровень, когда в ней переключат голос. */
 export async function saveSettings(s: Settings): Promise<void> {
   try {
     const d = await db();
-    await d.put('settings', s);
+    const tx = d.transaction('settings', 'readwrite');
+    const cur = await tx.store.get('main');
+    const programs = mergePrograms(cur?.programs, s.programs);
+    await tx.store.put({ ...s, programs });
+    await tx.done;
+    s.programs = programs;
   } catch {
     /* настройки не критичны */
   }

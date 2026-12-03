@@ -84,7 +84,7 @@ export function renderSession(root: HTMLElement, app: App, exercise: Exercise): 
     'div',
     { class: 'target' + (target === null ? ' hidden' : ''), id: 'target' },
     target === null ? '' : `Цель: ${targetText(exercise, target)}`,
-    wk ? h('small', null, `подход ${wk.index + 1} из ${wk.plan.length}`) : null,
+    wk ? h('small', null, `подход ${currentStep(wk)?.set} из ${currentStep(wk)?.sets}`) : null,
   );
   const paused = h('div', { class: 'paused hidden' }, h('p', null, 'Не вижу тебя целиком'));
   const statusPill = h('div', { class: 'pill', id: 'status' }, '…');
@@ -404,6 +404,8 @@ export function renderSession(root: HTMLElement, app: App, exercise: Exercise): 
       if (performance.now() - lastDraftAt > 5000) void persistDraft();
       if (target !== null && !targetReached && dbg.holdMs >= target * 1000) {
         targetReached = true;
+        // в этом же кадре голос назвал бы время («двадцать секунд») и оборвал бы «Цель выполнена»
+        lastHoldVoiceSec = Math.floor(dbg.holdMs / 1000);
         app.voice.say('Цель выполнена');
         showTip('Цель выполнена', false);
         window.setTimeout(() => !finalized && void finalize('target'), 1200);
@@ -576,7 +578,7 @@ export function renderSession(root: HTMLElement, app: App, exercise: Exercise): 
   }
 
   // ---------- сохранение ----------
-  function makeRecord(p: { totalReps: number; cleanReps: number; holdMs: number; cleanHoldMs: number; side: Side; endWall: number }): SetRecord {
+  function makeRecord(p: { totalReps: number; cleanReps: number; holdMs: number; cleanHoldMs: number; side: Side; endWall: number; holdErrors?: Partial<Record<ErrorCode, number>> }): SetRecord {
     const holdMs = Math.min(p.holdMs, config.set.maxDurationMs); // ровно 10 минут удержания тоже сохраняются
     return {
       id: setId,
@@ -589,6 +591,7 @@ export function renderSession(root: HTMLElement, app: App, exercise: Exercise): 
       side: p.side,
       source: fileMode ? 'file' : 'camera',
       configVersion: config.version,
+      ...(isHold && p.holdErrors && Object.keys(p.holdErrors).length ? { holdErrors: p.holdErrors } : {}),
     };
   }
 
@@ -642,7 +645,19 @@ export function renderSession(root: HTMLElement, app: App, exercise: Exercise): 
       cleanHoldMs: summary.cleanHoldMs,
       side: summary.side,
       endWall: fileMode ? countStartWall + summary.durationMs : Date.now(),
+      holdErrors: isHold ? summary.errorsCount : undefined,
     });
+    // Результат подхода тренировки записываем сразу, до сохранения в базу: иначе за время записи
+    // крестик или системная «назад» успели бы сдвинуть тренировку, и результат попал бы не в тот шаг.
+    let workoutNext: string | null = null;
+    if (wk && currentStep(wk)?.exercise === exercise) {
+      recordResult(wk, {
+        done: isHold ? Math.round(summary.holdMs / 1000) : summary.totalReps,
+        clean: isHold ? Math.round(Math.min(summary.cleanHoldMs, summary.holdMs) / 1000) : summary.cleanReps,
+      });
+      app.saveWorkout();
+      workoutNext = isFinished(wk) ? '/workout-done' : '/rest';
+    }
     let saveError: string | null = null;
     if (isHold ? summary.holdMs >= 1000 : summary.totalReps > 0) {
       const reps: RepRecord[] = summary.reps.map((r) => ({ ...r, setId: record.id }));
@@ -654,13 +669,9 @@ export function renderSession(root: HTMLElement, app: App, exercise: Exercise): 
     }
     app.last = { summary, record, saveError };
     hook.done = true;
-    // в тренировке — записываем результат подхода и идём к отдыху (или к итогу тренировки)
-    if (wk && currentStep(wk)?.exercise === exercise) {
-      recordResult(wk, {
-        done: isHold ? Math.floor(summary.holdMs / 1000) : summary.totalReps,
-        clean: isHold ? Math.floor(Math.min(summary.cleanHoldMs, summary.holdMs) / 1000) : summary.cleanReps,
-      });
-      if (navigate) app.navigate(isFinished(wk) ? '/workout-done' : '/rest', true);
+    // в тренировке — к отдыху или к итогу тренировки
+    if (workoutNext) {
+      if (navigate) app.navigate(workoutNext, true);
       return;
     }
     // заменяем запись истории: системная «назад» с итога ведёт на главную, а не снова включает камеру
@@ -688,11 +699,13 @@ export function renderSession(root: HTMLElement, app: App, exercise: Exercise): 
   /** «Назад»: если повторения уже есть, подход сохраняется, как по кнопке «Закончить».
    *  В тренировке пустой подход считается пропущенным, и человек попадает на отдых, где может закончить тренировку. */
   function back() {
+    if (finalized) return; // подход уже записывается — второй раз не трогаем
     if (phase === 'counting' && didSomething()) void finalize('user');
     else if (wk && currentStep(wk)?.exercise === exercise) {
       stopEverything();
       app.voice.cancel();
       recordResult(wk, { done: 0, clean: 0, skipped: true });
+      app.saveWorkout();
       app.navigate(isFinished(wk) ? '/workout-done' : '/rest', true);
     } else leave();
   }

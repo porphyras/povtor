@@ -40,10 +40,25 @@ const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.max(0, sec)
 const howToStand = (ex: keyof typeof CATALOG) => `${CATALOG[ex].view === 'side' ? 'Боком' : 'Лицом'} к камере, телефон ${CATALOG[ex].phone}`;
 
 /** Начать тренировку по программе: первый подход сразу открывает камеру. */
-export function beginWorkout(app: App, program: Program): void {
+export function beginWorkout(app: App, program: Program, replace = false): void {
   app.voice.unlock(); // жест пользователя: разрешаем голос на iOS
   app.workout = startRun(program, app.settings.programs?.[program.id], new Date(), { restSec: app.dev.restSec, target: app.dev.target });
-  app.navigate('/session/' + app.workout.plan[0].exercise);
+  app.saveWorkout();
+  // с экрана итога — заменой записи истории: «назад» не должен вести к итогу ещё не начатой тренировки
+  app.navigate('/session/' + app.workout.plan[0].exercise, replace);
+}
+
+const hasHold = (p: Program) => p.blocks.some((b) => isHoldExercise(b.exercise));
+const growText = (p: Program) => (hasHold(p) ? '+1 повторение в каждом подходе, +5 секунд в планке и «стульчике»' : '+1 повторение в каждом подходе');
+
+/** Что сказать на отдыхе, если следующее упражнение снимается иначе: переставить телефон или повернуться. */
+function moveHint(prev: keyof typeof CATALOG | undefined, next: keyof typeof CATALOG): string {
+  if (!prev || prev === next) return '';
+  const a = CATALOG[prev];
+  const b = CATALOG[next];
+  if (a.phone !== b.phone) return `Переставь телефон ${b.phone}`;
+  if (a.view !== b.view) return b.view === 'front' ? 'Повернись к камере лицом' : 'Повернись к камере боком';
+  return '';
 }
 
 // ---------- описание программы ----------
@@ -81,7 +96,7 @@ export function renderProgram(root: HTMLElement, app: App, id: string): () => vo
     h(
       'p',
       { class: 'note' },
-      'Подход заканчивается сам, когда цель выполнена, потом идёт отдых и следующее упражнение. Выполнил все цели — в следующий раз +1 повторение в каждом подходе (+5 секунд в планке и «стульчике»).',
+      `Подход заканчивается сам, когда цель выполнена, потом идёт отдых и следующее упражнение. Выполнил все цели — в следующий раз ${growText(program)}.`,
     ),
     h('p', { class: 'note' }, 'Это шаблон тренировки, он не заменяет тренера. Если что-то болит — остановись.'),
     h('div', { class: 'btns column' }, h('button', { class: 'btn primary', id: 'start-workout', onclick: () => beginWorkout(app, program) }, 'Начать тренировку')),
@@ -112,6 +127,7 @@ export function renderRest(root: HTMLElement, app: App): () => void {
   };
   const finishWorkout = () => {
     run.ended = true;
+    app.saveWorkout();
     app.navigate('/workout-done', true);
   };
 
@@ -128,10 +144,10 @@ export function renderRest(root: HTMLElement, app: App): () => void {
           (isHoldExercise(prev.exercise) ? '' : `, чистых ${prev.clean}`) +
           (prev.done >= prev.target ? ' — цель выполнена' : '')
       : null;
-    const moved = prev && prev.exercise !== next.exercise;
+    const hint = moveHint(prev?.exercise, next.exercise);
     view.append(
       ...[
-      h('header', null, h('h1', null, 'Отдых'), h('p', { class: 'muted' }, `${program?.name ?? 'Тренировка'} · подход ${(run as WorkoutRun).index + 1} из ${(run as WorkoutRun).plan.length}`)),
+      h('header', null, h('h1', null, 'Отдых'), h('p', { class: 'muted' }, `${program?.name ?? 'Тренировка'} · осталось подходов: ${(run as WorkoutRun).plan.length - (run as WorkoutRun).index}`)),
       prevLine ? h('p', { class: 'prev-line' + (prev && !prev.skipped && prev.done >= prev.target ? ' good' : '') }, prevLine) : null,
       h('div', { class: 'rest-time', id: 'rest-time', 'aria-live': 'off' }, mmss(Math.ceil((endAt - Date.now()) / 1000))),
       h(
@@ -140,7 +156,7 @@ export function renderRest(root: HTMLElement, app: App): () => void {
         h('small', null, 'Дальше'),
         h('div', { class: 'next-name' }, svg(info.icon), h('b', null, info.name)),
         h('div', { class: 'next-target' }, `Цель: ${targetText(next.exercise, next.target)} · подход ${next.set} из ${next.sets}`),
-        h('div', { class: 'next-how' + (moved ? ' warn' : '') }, howToStand(next.exercise) + (moved ? '. Переставь телефон' : '')),
+        h('div', { class: 'next-how' + (hint ? ' warn' : '') }, howToStand(next.exercise) + (hint ? `. ${hint}` : '')),
       ),
       h(
         'div',
@@ -153,6 +169,7 @@ export function renderRest(root: HTMLElement, app: App): () => void {
             id: 'rest-skip',
             onclick: () => {
               recordResult(run as WorkoutRun, { done: 0, clean: 0, skipped: true });
+              app.saveWorkout();
               if (isFinished(run as WorkoutRun)) return finishWorkout();
               endAt = Date.now() + (run as WorkoutRun).restSec * 1000;
               spokeSoon = false;
@@ -191,10 +208,12 @@ export function renderRest(root: HTMLElement, app: App): () => void {
   }
 
   draw();
-  say();
+  // голос подхода («восемь. Ниже. Цель выполнена») ещё может звучать — не перебиваем его
+  const sayTimer = window.setTimeout(say, 1200);
   timer = window.setInterval(tick, 250);
   return () => {
     window.clearInterval(timer);
+    window.clearTimeout(sayTimer);
     releaseScreen();
     view.remove();
   };
@@ -208,9 +227,17 @@ export function renderWorkoutDone(root: HTMLElement, app: App): () => void {
     app.navigate('/', true);
     return () => undefined;
   }
+  // сюда пришли до первого подхода (например, «назад» после «Ещё раз») — показывать нечего
+  if (!isFinished(run) && run.results.length === 0) {
+    app.workout = null;
+    app.navigate('/', true);
+    return () => undefined;
+  }
+  run.ended = run.ended || !isFinished(run);
   const v = verdict(run);
   if (!run.saved) {
     run.saved = true;
+    app.saveWorkout(); // перезагрузка на итоге не должна повысить уровень второй раз
     const state = nextState(app.settings.programs?.[program.id], v, new Date());
     app.settings.programs = { ...(app.settings.programs ?? {}), [program.id]: state };
     app.persistSettings();
@@ -229,7 +256,7 @@ export function renderWorkoutDone(root: HTMLElement, app: App): () => void {
     v.done === 0
       ? 'Ни одного подхода не сделано, уровень не изменился.'
       : v.allMet
-        ? `Все цели выполнены. В следующий раз — уровень ${level}: +1 повторение в каждом подходе, +5 секунд в планке и «стульчике».`
+        ? `Все цели выполнены. В следующий раз — уровень ${level}: ${growText(program)}.`
         : `Целей выполнено ${v.met} из ${v.total}. Уровень остаётся ${level}: в следующий раз попробуй выполнить все.`;
   const view = h(
     'main',
@@ -250,7 +277,7 @@ export function renderWorkoutDone(root: HTMLElement, app: App): () => void {
     h(
       'div',
       { class: 'btns column' },
-      h('button', { class: 'btn primary', id: 'wd-again', onclick: () => beginWorkout(app, program) }, 'Ещё раз'),
+      h('button', { class: 'btn primary', id: 'wd-again', onclick: () => beginWorkout(app, program, true) }, 'Ещё раз'),
       h('button', { class: 'btn', onclick: () => app.navigate('/history') }, 'История и прогресс'),
       h('button', { class: 'btn ghost', onclick: () => app.navigate('/') }, 'На главную'),
     ),

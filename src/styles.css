@@ -12,6 +12,7 @@
   --danger: #c0392b;
   --accent-strong: #2e6bd8; /* фон основной кнопки: белый текст на нём читается (контраст 5:1) */
   --switch-off: #7d8a99;
+  --warn-text: #a85400; /* оранжевый текст на светлом фоне: контраст 4,5:1 */
   --radius: 14px;
   color-scheme: light;
 }
@@ -27,6 +28,7 @@
     --ok: #4cc27a;
     --danger: #ff7a6b;
     --switch-off: #5f6b7a;
+    --warn-text: #f08a24;
     color-scheme: dark;
   }
 }
@@ -233,7 +235,7 @@ h2 { font-size: 18px; margin: 0 0 8px; }
 .group .group-head h2 { font-size: 15px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .plus-badge {
   display: inline-block; font-size: 12px; font-weight: 650; line-height: 1.3; padding: 3px 9px; border-radius: 999px;
-  color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  color: var(--text); background: color-mix(in srgb, var(--accent) 12%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
 }
 .section-title { font-size: 15px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 22px 2px 10px; }
 .program-card { min-height: 0; }
@@ -244,17 +246,17 @@ h2 { font-size: 18px; margin: 0 0 8px; }
 .program .lead { margin-bottom: 10px; }
 .program .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; color: var(--muted); margin: 0 0 14px; }
 .blocks { list-style: none; padding: 0; margin: 0 0 14px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
-.block { display: grid; grid-template-columns: 40px 1fr auto; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); color: var(--accent); }
+.block { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); color: var(--accent); }
 .block:last-child { border-bottom: none; }
 .block svg { width: 34px; height: 34px; }
 .block-text { display: flex; flex-direction: column; color: var(--text); }
 .block-text small { color: var(--muted); font-size: 13px; }
-.block-sets { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.block-sets { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; max-width: 9.5em; }
 
 .rest header { margin: 8px 0 6px; }
 .prev-line { margin: 0 0 6px; color: var(--muted); }
 .prev-line.good { color: var(--ok); font-weight: 600; }
-.rest-time { font-size: clamp(88px, 28vw, 150px); font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; line-height: 1.1; margin: 8px 0 14px; }
+.rest-time { font-size: clamp(64px, min(28vw, 30vh), 150px); font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; line-height: 1.1; margin: 8px 0 14px; }
 .next-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; display: grid; gap: 6px; }
 .next-card small { color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; font-size: 12px; }
 .next-name { display: flex; align-items: center; gap: 10px; font-size: 22px; color: var(--accent); }
@@ -262,7 +264,7 @@ h2 { font-size: 18px; margin: 0 0 8px; }
 .next-name svg { width: 36px; height: 36px; }
 .next-target { font-weight: 650; }
 .next-how { color: var(--muted); }
-.next-how.warn { color: var(--warn); font-weight: 600; }
+.next-how.warn { color: var(--warn-text); font-weight: 600; }
 
 .steps li.ok b { color: var(--ok); }
 .steps li { gap: 12px; }
@@ -284,6 +286,7 @@ h2 { font-size: 18px; margin: 0 0 8px; }
   display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 14px; border-radius: 14px;
   background: rgba(0, 0, 0, 0.6); color: #fff; font-weight: 750; font-size: 18px;
 }
+.session:not([data-phase='counting']) .target { top: calc(64px + env(safe-area-inset-top)); }
 /* в удержании счётчик ниже (время), плашка поднимается к нему */
 .session:has(.counter.time) .target { top: calc(80px + env(safe-area-inset-top) + clamp(120px, 32vmin, 240px)); }
 .target small { font-size: 13px; font-weight: 500; opacity: 0.85; }
@@ -321,6 +324,7 @@ h2 { font-size: 18px; margin: 0 0 8px; }
   .history-body > .setlist { grid-row: 1 / span 3; }
   .screen.program, .screen.rest { max-width: 760px; padding-left: 32px; padding-right: 32px; }
   .programs .choices { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .program-card .program-icons svg { width: 28px; height: 28px; }
 }
 
 /* ---------- экран подхода на любом горизонтальном экране от 640 px, в том числе на повёрнутом телефоне:
@@ -367,6 +371,27 @@ h2 { font-size: 18px; margin: 0 0 8px; }
   .panel .tip { font-size: 18px; padding: 8px 12px; }
   .panel .finish { padding: 11px 14px; font-size: 17px; }
   .paused { font-size: 24px; }
+  .panel .counter { height: clamp(90px, 30vh, 200px); font-size: min(21vh, calc((100cqw - 96px) / (var(--chars, 2) * 0.62))); }
+  .panel .counter.time { height: clamp(80px, 24vh, 180px); font-size: min(13vh, calc((100cqw - 96px) / (var(--chars, 4) * 0.6))); }
+  .panel .target { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 6px 10px; font-size: 15px; }
+}
+/* совсем низкий экран (телефон горизонтально с панелями браузера): панель шире, всё компактнее,
+   чтобы при подсказке в две-три строки кнопка «Закончить» оставалась на экране */
+@media (orientation: landscape) and (min-width: 640px) and (max-height: 400px) {
+  .session { grid-template-columns: minmax(0, 1fr) clamp(240px, 34vw, 440px); }
+  .panel { gap: 8px; }
+  .panel .topbar .icon-btn { width: 36px; height: 36px; font-size: 17px; }
+  .panel .counter { height: clamp(80px, 25vh, 160px); font-size: min(18vh, calc((100cqw - 96px) / (var(--chars, 2) * 0.62))); }
+  .panel .counter.time { height: clamp(72px, 21vh, 150px); font-size: min(12vh, calc((100cqw - 96px) / (var(--chars, 4) * 0.6))); }
+  .panel .tip { font-size: 15px; padding: 6px 10px; }
+  .panel .finish { padding: 9px 12px; font-size: 16px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .screen.rest { max-width: 900px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 24px; align-items: start; padding-top: calc(12px + env(safe-area-inset-top)); }
+  .screen.rest > header, .screen.rest > .prev-line, .screen.rest > .rest-time { grid-column: 1; }
+  .screen.rest > .next-card { grid-column: 2; grid-row: 1 / span 2; }
+  .screen.rest > .btns { grid-column: 2; margin-top: 10px; }
+  .rest .btns .btn { padding: 11px 14px; font-size: 16px; }
 }
 /* в узкой панели счётчик почти во всю ширину — увеличиваем его слабее, чтобы не вылезал за края */
 @keyframes pulse-soft { 0% { transform: scale(1.06); } 100% { transform: scale(1); } }

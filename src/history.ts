@@ -89,7 +89,7 @@ export function isSaneSet(s: unknown): s is SetRecord {
 export function toCsv(sets: SetRecord[], repsBySet: Map<string, RepRecord[]>, config: AppConfig): string {
   const head = ['Дата', 'Время', 'Упражнение', 'Повторений', 'Чистых', 'В позе, с', 'Без ошибок, с', 'Ошибки', 'Длительность, с', 'Версия настроек'];
   const rows = sets.map((s) => {
-    const errs = countErrors(repsBySet.get(s.id) ?? []);
+    const errs = isHoldSet(s) ? s.holdErrors ?? {} : countErrors(repsBySet.get(s.id) ?? []);
     const errText = Object.entries(errs)
       .map(([code, n]) => `${config.errors.find((e) => e.code === code)?.screen ?? code}: ${n}`)
       .join(', ');
@@ -156,7 +156,8 @@ export function weeklyClean(sets: SetRecord[], weeks: number, now = new Date()):
     if (isHoldSet(s)) continue;
     const t = new Date(localDate(s.startedAt) + 'T00:00:00').getTime();
     if (t < first) continue;
-    const idx = Math.floor((t - first) / (7 * 24 * 3600 * 1000) + 1e-9);
+    // считаем целыми днями: при переводе часов в сутках 23 или 25 часов, и деление миллисекунд сдвинуло бы неделю
+    const idx = Math.floor(Math.round((t - first) / 86400000) / 7);
     const w = out[idx];
     if (w) {
       w.total += s.totalReps;
@@ -188,12 +189,16 @@ export function bestSets(sets: SetRecord[]): BestSet[] {
     .filter((b): b is BestSet => !!b);
 }
 
-/** Самые частые подсказки по повторениям из выбранных подходов. */
-export function topErrors(reps: RepRecord[], setIds: Set<string>, n = 3): { code: ErrorCode; count: number }[] {
+/** Самые частые подсказки из выбранных подходов: по повторениям и по удержаниям (планка, «стульчик»). */
+export function topErrors(reps: RepRecord[], setIds: Set<string>, n = 3, sets: SetRecord[] = []): { code: ErrorCode; count: number }[] {
   const counts = new Map<ErrorCode, number>();
   for (const r of reps) {
     if (!setIds.has(r.setId)) continue;
     for (const c of r.errors) counts.set(c, (counts.get(c) ?? 0) + 1);
+  }
+  for (const s of sets) {
+    if (!setIds.has(s.id) || !s.holdErrors) continue;
+    for (const [c, k] of Object.entries(s.holdErrors)) if (Number.isFinite(k) && (k as number) > 0) counts.set(c as ErrorCode, (counts.get(c as ErrorCode) ?? 0) + (k as number));
   }
   return [...counts.entries()]
     .map(([code, count]) => ({ code, count }))
