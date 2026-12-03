@@ -3,6 +3,7 @@ import { initPose, pickVariant, type ModelVariant, type PoseEngine } from './pos
 import type { Settings } from './storage';
 import type { AnalyzerEvent, PoseFrame, SetRecord, SetSummary } from './types';
 import { readDevParams, type DevParams } from './devparams';
+import type { WorkoutRun } from './programs';
 import { createVoice, type Voice } from './voice';
 
 export type { DevParams };
@@ -35,6 +36,8 @@ export interface App {
   navigate(path: string, replace?: boolean): void;
   getEngine(onStage?: Parameters<typeof initPose>[2]): Promise<PoseEngine>;
   persistSettings(): void;
+  /** Тренировка, которая идёт сейчас: подходы по очереди с отдыхом. null — обычный одиночный подход. */
+  workout: WorkoutRun | null;
 }
 
 export function createApp(config: AppConfig, settings: Settings, persist: (s: Settings) => void): App {
@@ -55,6 +58,7 @@ export function createApp(config: AppConfig, settings: Settings, persist: (s: Se
     dev,
     last: null,
     hook,
+    workout: null,
     navigate(path, replace = false) {
       if (location.hash === '#' + path) return;
       if (replace) location.replace('#' + path);

@@ -133,3 +133,70 @@ export function setResult(s: SetRecord): { main: string; rest: string } {
   if (isHoldSet(s)) return { main: formatDuration(s.holdMs ?? 0), rest: `, без ошибок ${formatDuration(s.cleanHoldMs ?? 0)}` };
   return { main: String(s.totalReps), rest: `, чистых ${s.cleanReps}` };
 }
+
+// ---------- прогресс ----------
+export interface WeekStat {
+  /** Понедельник недели, YYYY-MM-DD по местному времени. */
+  start: string;
+  total: number;
+  clean: number;
+}
+
+/** Повторения и чистые повторения по неделям (с понедельника), последние weeks недель, старые слева. */
+export function weeklyClean(sets: SetRecord[], weeks: number, now = new Date()): WeekStat[] {
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const out: WeekStat[] = [];
+  for (let i = weeks - 1; i >= 0; i--) {
+    const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() - i * 7);
+    out.push({ start: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, total: 0, clean: 0 });
+  }
+  const first = new Date(out[0].start + 'T00:00:00').getTime();
+  for (const s of sets) {
+    if (isHoldSet(s)) continue;
+    const t = new Date(localDate(s.startedAt) + 'T00:00:00').getTime();
+    if (t < first) continue;
+    const idx = Math.floor((t - first) / (7 * 24 * 3600 * 1000) + 1e-9);
+    const w = out[idx];
+    if (w) {
+      w.total += s.totalReps;
+      w.clean += s.cleanReps;
+    }
+  }
+  return out;
+}
+
+export interface BestSet {
+  exercise: SetRecord['exercise'];
+  hold: boolean;
+  /** Повторения в подходе или миллисекунды в позе. */
+  value: number;
+  at: string;
+}
+
+/** Лучший подход по каждому упражнению — в порядке каталога. */
+export function bestSets(sets: SetRecord[]): BestSet[] {
+  const best = new Map<string, BestSet>();
+  for (const s of sets) {
+    const hold = isHoldSet(s);
+    const value = hold ? s.holdMs ?? 0 : s.totalReps;
+    const cur = best.get(s.exercise);
+    if (value > 0 && (!cur || value > cur.value)) best.set(s.exercise, { exercise: s.exercise, hold, value, at: s.startedAt });
+  }
+  return Object.keys(CATALOG)
+    .map((ex) => best.get(ex))
+    .filter((b): b is BestSet => !!b);
+}
+
+/** Самые частые подсказки по повторениям из выбранных подходов. */
+export function topErrors(reps: RepRecord[], setIds: Set<string>, n = 3): { code: ErrorCode; count: number }[] {
+  const counts = new Map<ErrorCode, number>();
+  for (const r of reps) {
+    if (!setIds.has(r.setId)) continue;
+    for (const c of r.errors) counts.set(c, (counts.get(c) ?? 0) + 1);
+  }
+  return [...counts.entries()]
+    .map(([code, count]) => ({ code, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, n);
+}

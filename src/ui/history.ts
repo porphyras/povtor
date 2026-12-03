@@ -1,14 +1,71 @@
 import type { App } from '../app';
 import { exerciseName } from '../catalog';
-import { dailyStats, isHoldSet, setResult } from '../history';
+import { bestSets, dailyStats, isHoldSet, setResult, topErrors, weeklyClean } from '../history';
 import { formatDuration } from '../catalog';
-import { clearHistory, exportCsv, listSets } from '../storage';
+import { clearHistory, exportCsv, listReps, listSets } from '../storage';
 import { appError } from '../errors';
-import type { SetRecord } from '../types';
+import type { AppConfig } from '../config';
+import type { RepRecord, SetRecord } from '../types';
 import { clear, h, svg } from './dom';
 import { humanDate } from './summary';
 
 const WEEKDAYS = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+
+/** Прогресс («Повтор+»): доля чистых повторений по неделям, лучшие подходы, частые подсказки за 30 дней. */
+function progressBox(sets: SetRecord[], reps: RepRecord[], config: AppConfig): HTMLElement {
+  const weeks = weeklyClean(sets, 8);
+  const W = 320;
+  const H = 130;
+  const bw = 26;
+  const gap = (W - weeks.length * bw) / (weeks.length + 1);
+  // в разметку попадают только числа
+  const bars = weeks
+    .map((w, i) => {
+      const x = gap + i * (bw + gap);
+      const total = Number(w.total) || 0;
+      const share = total > 0 ? Math.max(0, Math.min(1, (Number(w.clean) || 0) / total)) : 0;
+      const bh = Math.round(share * (H - 42));
+      const [, mm, dd] = w.start.split('-').map(Number);
+      return `<rect x="${x}" y="${H - 22 - (H - 42)}" width="${bw}" height="${H - 42}" rx="4" fill="var(--bar-light)" opacity="${total ? 0.45 : 0.18}"/>
+        ${total ? `<rect x="${x}" y="${H - 22 - bh}" width="${bw}" height="${bh}" rx="4" fill="var(--accent)"/>` : ''}
+        <text x="${x + bw / 2}" y="${H - 27 - (H - 42)}" text-anchor="middle" class="chart-num">${total ? Math.round(share * 100) + '%' : ''}</text>
+        <text x="${x + bw / 2}" y="${H - 5}" text-anchor="middle" class="chart-day">${String(dd).padStart(2, '0')}.${String(mm).padStart(2, '0')}</text>`;
+    })
+    .join('');
+  const any = weeks.some((w) => w.total > 0);
+  const since = Date.now() - 30 * 24 * 3600 * 1000;
+  const recent = new Set(sets.filter((s) => Date.parse(s.startedAt) >= since).map((s) => s.id));
+  const errs = topErrors(reps, recent, 3);
+  const best = bestSets(sets);
+  const screenText = (code: string) => config.errors.find((e) => e.code === code)?.screen ?? code;
+  return h(
+    'section',
+    { class: 'progress-box', id: 'progress' },
+    h('div', { class: 'group-head' }, h('h2', null, 'Прогресс'), h('span', { class: 'plus-badge' }, 'Повтор+')),
+    any
+      ? h(
+          'figure',
+          { class: 'chart-mini' },
+          svg(`<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="Доля чистых повторений по неделям"><line x1="0" x2="${W}" y1="${H - 22}" y2="${H - 22}" stroke="var(--line)"/>${bars}</svg>`),
+          h('figcaption', { class: 'muted' }, 'Доля повторений без ошибок по неделям (подписи — понедельник недели)'),
+        )
+      : h('p', { class: 'muted' }, 'Доля чистых повторений появится после первого подхода на повторения.'),
+    best.length
+      ? h(
+          'div',
+          { class: 'records' },
+          h('h3', null, 'Лучшие подходы'),
+          h('ul', null, ...best.map((b) => h('li', null, h('span', null, exerciseName(b.exercise)), h('b', null, b.hold ? formatDuration(b.value) : String(b.value)), h('small', { class: 'muted' }, humanDate(b.at))))),
+        )
+      : null,
+    h(
+      'div',
+      { class: 'records' },
+      h('h3', null, 'Частые подсказки за 30 дней'),
+      errs.length ? h('ul', null, ...errs.map((e) => h('li', null, h('span', null, screenText(e.code)), h('b', null, String(e.count))))) : h('p', { class: 'muted' }, 'Подсказок не было — техника в порядке.'),
+    ),
+  );
+}
 
 /** Столбики за последние 7 дней: высота — все повторения, тёмная часть — чистые. */
 function chart(sets: SetRecord[]): SVGElement {
@@ -47,8 +104,10 @@ export function renderHistory(root: HTMLElement, app: App): () => void {
 
   async function load() {
     let sets: SetRecord[];
+    let reps: RepRecord[] = [];
     try {
       sets = await listSets();
+      reps = await listReps().catch(() => []);
     } catch (e) {
       clear(content);
       content.append(h('p', { class: 'warnline' }, appError(e, 'STORAGE_UNAVAILABLE').message));
@@ -75,6 +134,7 @@ export function renderHistory(root: HTMLElement, app: App): () => void {
           return holdMs > 0 ? h('figcaption', { class: 'muted', id: 'hold-week' }, `Планка и «стульчик» за неделю: ${formatDuration(holdMs)}`) : null;
         })(),
       ),
+      progressBox(sets, reps, app.config),
       h(
         'ul',
         { class: 'setlist' },

@@ -10,9 +10,11 @@ export interface DevParams {
   readyMs: number | null; // переопределить время «вижу целиком» перед стартом
   delegate: 'GPU' | 'CPU' | null; // принудительный делегат (для воспроизводимых замеров — CPU)
   model: 'lite' | 'full' | null; // принудительная модель
+  restSec: number | null; // отдых между подходами тренировки (для автотестов — короткий)
+  target: number | null; // цель каждого подхода тренировки (для автотестов — маленькая)
 }
 
-export const NO_DEV: DevParams = { dev: false, video: null, step: 0, record: false, countdown: null, readyMs: null, delegate: null, model: null };
+export const NO_DEV: DevParams = { dev: false, video: null, step: 0, record: false, countdown: null, readyMs: null, delegate: null, model: null, restSec: null, target: null };
 
 /** Число из адреса в допустимых пределах, иначе null. */
 function bounded(v: string | null, min: number, max: number): number | null {
@@ -35,5 +37,7 @@ export function readDevParams(search = location.search, isDevServer = import.met
     readyMs: bounded(q.get('ready'), 0, 10000),
     delegate: q.get('delegate') === 'CPU' ? 'CPU' : q.get('delegate') === 'GPU' ? 'GPU' : null,
     model: q.get('model') === 'lite' ? 'lite' : q.get('model') === 'full' ? 'full' : null,
+    restSec: bounded(q.get('rest'), 0, 600),
+    target: bounded(q.get('target'), 1, 200),
   };
 }

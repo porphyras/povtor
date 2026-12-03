@@ -1,5 +1,6 @@
 import type { App } from '../app';
-import { EXERCISES, GROUPS } from '../catalog';
+import { CATALOG, EXERCISES, GROUPS } from '../catalog';
+import { estimateMinutes, PROGRAMS } from '../programs';
 import type { Exercise } from '../types';
 import { h, svg } from './dom';
 
@@ -41,6 +42,25 @@ export function renderHome(root: HTMLElement, app: App): () => void {
       h('span', { class: 'choice-text' }, h('span', { class: 'choice-name' }, ex.name), h('small', null, `${ex.view === 'side' ? 'боком' : 'лицом'} к камере${ex.kind === 'hold' ? ', на время' : ''}`)),
     );
 
+  // тренировки: несколько упражнений подряд с целями (первая часть «Повтор+», на время пилота бесплатно)
+  const programCard = (p: (typeof PROGRAMS)[number]) => {
+    const st = app.settings.programs?.[p.id];
+    const level = st?.level ?? 1;
+    const uniq = [...new Set(p.blocks.map((b) => b.exercise))];
+    return h(
+      'button',
+      { class: 'choice program-card', id: 'program-' + p.id, onclick: () => app.navigate('/program/' + p.id) },
+      h('span', { class: 'program-icons' }, ...uniq.map((ex) => svg(CATALOG[ex].icon))),
+      h(
+        'span',
+        { class: 'choice-text' },
+        h('span', { class: 'choice-name' }, p.name),
+        h('small', null, `${uniq.length} упр. · около ${estimateMinutes(p, level)} мин${p.equipment ? ' · ' + p.equipment : ''}`),
+        h('small', { class: st?.done ? 'level' : '' }, st?.done ? `уровень ${level} · пройдено ${st.done}` : 'ещё не начинали'),
+      ),
+    );
+  };
+
   const view = h(
     'main',
     { class: 'screen home' },
@@ -53,6 +73,13 @@ export function renderHome(root: HTMLElement, app: App): () => void {
       h('div', { class: 'home-title' }, h('h1', null, 'Повтор'), h('a', { href: '#/history', class: 'link head-link', id: 'history-link' }, 'История')),
       h('p', { class: 'lead' }, 'Что делаем сегодня?'),
     ),
+    h(
+      'section',
+      { class: 'group programs' },
+      h('div', { class: 'group-head' }, h('h2', null, 'Тренировки'), h('span', { class: 'plus-badge' }, 'Повтор+ · бесплатно на время пилота')),
+      h('div', { class: 'choices' }, ...PROGRAMS.map(programCard)),
+    ),
+    h('h2', { class: 'section-title' }, 'Отдельные упражнения'),
     ...GROUPS.map((g) =>
       h('section', { class: 'group' }, h('h2', null, g.name), h('div', { class: 'choices' }, ...EXERCISES.filter((e) => e.group === g.id).map(card))),
     ),

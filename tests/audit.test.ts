@@ -71,7 +71,7 @@ describe('каталог', () => {
 describe('параметры режима проверки', () => {
   it('на боевом сайте без ?dev не действуют', () => {
     const d = readDevParams('?countdown=100000&ready=1e12&video=/x.mp4&step=15', false);
-    expect(d).toEqual({ dev: false, video: null, step: 0, record: false, countdown: null, readyMs: null, delegate: null, model: null });
+    expect(d).toEqual({ dev: false, video: null, step: 0, record: false, countdown: null, readyMs: null, delegate: null, model: null, restSec: null, target: null });
   });
   it('с ?dev действуют, но в разумных пределах', () => {
     const d = readDevParams('?dev&countdown=100000&ready=1e12&step=15&delegate=CPU', false);

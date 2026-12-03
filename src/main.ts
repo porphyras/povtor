@@ -8,6 +8,7 @@ import { renderHistory } from './ui/history';
 import { renderHome } from './ui/home';
 import { renderSession } from './ui/session';
 import { renderSummary } from './ui/summary';
+import { renderProgram, renderRest, renderWorkoutDone } from './ui/workout';
 
 const root = document.getElementById('app') as HTMLElement;
 let cleanup: (() => void) | null = null;
@@ -22,7 +23,11 @@ function route(app: App) {
   const path = location.hash.replace(/^#/, '') || '/';
   const m = path.match(/^\/session\/([a-z]+)$/);
   try {
+    const pm = path.match(/^\/program\/([a-z]+)$/);
     if (m && isExercise(m[1])) cleanup = renderSession(root, app, m[1]);
+    else if (pm) cleanup = renderProgram(root, app, pm[1]);
+    else if (path === '/rest') cleanup = renderRest(root, app);
+    else if (path === '/workout-done') cleanup = renderWorkoutDone(root, app);
     else if (path === '/summary') cleanup = renderSummary(root, app);
     else if (path === '/history') cleanup = renderHistory(root, app);
     else cleanup = renderHome(root, app);

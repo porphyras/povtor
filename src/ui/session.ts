@@ -10,6 +10,7 @@ import { numberWord } from '../voice';
 import { clear, h, svg } from './dom';
 import { CATALOG, formatDuration, SILHOUETTES } from '../catalog';
 import { OneEuro } from '../analyzer/geometry';
+import { currentStep, isFinished, recordResult, targetText } from '../programs';
 import { drawSkeleton } from './skeleton';
 import { plural } from './summary';
 
@@ -61,6 +62,10 @@ export function renderSession(root: HTMLElement, app: App, exercise: Exercise): 
   const { dev, hook } = app;
   const info = CATALOG[exercise];
   const isHold = info.kind === 'hold';
+  // Подход внутри тренировки: у него есть цель, по её выполнению подход заканчивается сам и начинается отдых.
+  const wk = app.workout && currentStep(app.workout)?.exercise === exercise ? app.workout : null;
+  const target = wk ? currentStep(wk)?.target ?? null : null;
+  let targetReached = false;
   const fileMode = !!dev.video;
   // В режиме видеофайла подготовка короче: в роликах человек часто начинает сразу.
   const readyMs = dev.readyMs ?? (fileMode ? 200 : app.config.prepare.readyHoldMs);
@@ -75,6 +80,12 @@ export function renderSession(root: HTMLElement, app: App, exercise: Exercise): 
   const stage = h('div', { class: 'stage' }, video, canvas);
   const counter = h('div', { class: 'counter hidden', id: 'counter', 'aria-live': 'polite' }, '0');
   const tip = h('div', { class: 'tip hidden', id: 'tip', role: 'status' });
+  const targetEl = h(
+    'div',
+    { class: 'target' + (target === null ? ' hidden' : ''), id: 'target' },
+    target === null ? '' : `Цель: ${targetText(exercise, target)}`,
+    wk ? h('small', null, `подход ${wk.index + 1} из ${wk.plan.length}`) : null,
+  );
   const paused = h('div', { class: 'paused hidden' }, h('p', null, 'Не вижу тебя целиком'));
   const statusPill = h('div', { class: 'pill', id: 'status' }, '…');
   const silhouette = svg(SILHOUETTES[info.silhouette].svg);
@@ -112,7 +123,7 @@ export function renderSession(root: HTMLElement, app: App, exercise: Exercise): 
   // Две части: видео и панель. На телефоне панель «растворяется» (display: contents) и её элементы лежат поверх видео,
   // на широком экране она становится колонкой справа, чтобы счёт и подсказки не закрывали человека.
   const stageWrap = h('div', { class: 'stage-wrap' }, stage, prepare, countdownEl, paused);
-  const panel = h('div', { class: 'panel' }, top, panelHint, statusPill, counter, tip, h('div', { class: 'bottombar' }, finishBtn));
+  const panel = h('div', { class: 'panel' }, top, panelHint, statusPill, counter, targetEl, tip, h('div', { class: 'bottombar' }, finishBtn));
   const view = h('main', { class: 'screen session' }, stageWrap, panel, loading, errorBox, devPanel);
   root.append(view);
 
@@ -391,6 +402,12 @@ export function renderSession(root: HTMLElement, app: App, exercise: Exercise): 
         }
       }
       if (performance.now() - lastDraftAt > 5000) void persistDraft();
+      if (target !== null && !targetReached && dbg.holdMs >= target * 1000) {
+        targetReached = true;
+        app.voice.say('Цель выполнена');
+        showTip('Цель выполнена', false);
+        window.setTimeout(() => !finalized && void finalize('target'), 1200);
+      }
       const sec = Math.floor(dbg.holdMs / 1000);
       const every = config.feedback.holdVoiceEverySec;
       if (dbg.holding && sec > 0 && sec % every === 0 && sec !== lastHoldVoiceSec) {
@@ -519,8 +536,13 @@ export function renderSession(root: HTMLElement, app: App, exercise: Exercise): 
     if (repIndex) {
       void persistDraft();
       const t = tipCode ? errorType(config, tipCode) : null;
-      app.voice.say(numberWord(repIndex) + (t ? '. ' + t.voice : ''));
+      const reached = target !== null && !targetReached && repIndex >= target;
+      if (reached) targetReached = true;
+      app.voice.say(numberWord(repIndex) + (t ? '. ' + t.voice : '') + (reached ? '. Цель выполнена' : ''));
       if (t) showTip(t.screen, true);
+      else if (reached) showTip('Цель выполнена', false);
+      // небольшая пауза, чтобы голос успел договорить, — и к отдыху
+      if (reached) window.setTimeout(() => !finalized && void finalize('target'), 1800);
     } else if (tipCode) {
       // удержание: подсказка без номера повторения
       const t = errorType(config, tipCode);
@@ -632,6 +654,15 @@ export function renderSession(root: HTMLElement, app: App, exercise: Exercise): 
     }
     app.last = { summary, record, saveError };
     hook.done = true;
+    // в тренировке — записываем результат подхода и идём к отдыху (или к итогу тренировки)
+    if (wk && currentStep(wk)?.exercise === exercise) {
+      recordResult(wk, {
+        done: isHold ? Math.floor(summary.holdMs / 1000) : summary.totalReps,
+        clean: isHold ? Math.floor(Math.min(summary.cleanHoldMs, summary.holdMs) / 1000) : summary.cleanReps,
+      });
+      if (navigate) app.navigate(isFinished(wk) ? '/workout-done' : '/rest', true);
+      return;
+    }
     // заменяем запись истории: системная «назад» с итога ведёт на главную, а не снова включает камеру
     if (navigate) app.navigate('/summary', true);
   }
@@ -649,13 +680,21 @@ export function renderSession(root: HTMLElement, app: App, exercise: Exercise): 
   function leave() {
     stopEverything();
     app.voice.cancel();
+    // уход на главную (ошибка, «На главную» на загрузке) заканчивает и тренировку
+    if (wk) app.workout = null;
     app.navigate('/');
   }
 
-  /** «Назад»: если повторения уже есть, подход сохраняется, как по кнопке «Закончить». */
+  /** «Назад»: если повторения уже есть, подход сохраняется, как по кнопке «Закончить».
+   *  В тренировке пустой подход считается пропущенным, и человек попадает на отдых, где может закончить тренировку. */
   function back() {
     if (phase === 'counting' && didSomething()) void finalize('user');
-    else leave();
+    else if (wk && currentStep(wk)?.exercise === exercise) {
+      stopEverything();
+      app.voice.cancel();
+      recordResult(wk, { done: 0, clean: 0, skipped: true });
+      app.navigate(isFinished(wk) ? '/workout-done' : '/rest', true);
+    } else leave();
   }
 
   const onHidden = () => {

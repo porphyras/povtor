@@ -2,12 +2,15 @@ import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { AppConfig } from './config';
 import { PovtorError } from './errors';
 import { isSaneSet, toCsv, validateSet } from './history';
+import type { ProgramState } from './programs';
 import type { RepRecord, SetRecord } from './types';
 
 export interface Settings {
   key: 'main';
   voiceEnabled: boolean;
   modelVariant: 'auto' | 'lite' | 'full';
+  /** Уровень и число пройденных тренировок по каждой программе. */
+  programs?: Record<string, ProgramState>;
 }
 
 export const DEFAULT_SETTINGS: Settings = { key: 'main', voiceEnabled: true, modelVariant: 'auto' };
@@ -94,6 +97,17 @@ export async function listSets(): Promise<SetRecord[]> {
     const d = await db();
     const all = await d.getAllFromIndex('sets', 'byStart');
     return all.filter(isSaneSet).reverse();
+  } catch (e) {
+    throw wrap(e);
+  }
+}
+
+/** Все повторения (для статистики подсказок на экране истории). */
+export async function listReps(): Promise<RepRecord[]> {
+  try {
+    const d = await db();
+    const reps = await d.getAll('reps');
+    return reps.filter((r) => r && typeof r.setId === 'string' && Array.isArray(r.errors));
   } catch (e) {
     throw wrap(e);
   }
